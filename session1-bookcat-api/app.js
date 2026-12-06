@@ -1,21 +1,10 @@
 const express = require('express'); //use express.js to create a web server
 const sql = require('mssql'); // use mssql to connect to SQL Server database
-const Joi = require('joi');
-const copySchema = Joi.object({
-  isbn: Joi.string().length(10).required(),
-  copyNo: Joi.number().integer().min(1).required()
-});
+const dbConfig = require('./dbConfig');
 
-require('dotenv').config();   // must be the first line
-const dbConfig = {
-  server: process.env.DB_SERVER,
-  database: process.env.DB_DATABASE,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  options: { trustServerCertificate: true },
-};
 const app = express(); // create express app instance
 // port 3000 is the default port(address) for express.js, but you can change it to any other port if needed
+const bookCopyController = require('./controllers/bookCopyController');
 
 app.use(express.json()); // lets Express read JSON sent in req.body (for POST/PUT) // middleware to parse incoming JSON requests
 // route handlers for different endpoints
@@ -453,169 +442,15 @@ app.post('/books', async (req, res) => {
   }
 });
 
-// GET one copy of a book
-app.get('/books/:isbn/copies/:copyNo', async (req, res) => {
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    const request = connection.request();
-    request.input('isbn', sql.Char(10), req.params.isbn);
-    request.input('copyNo', sql.TinyInt, req.params.copyNo);
-    const result = await request.query(
-      'SELECT ISBN, CopyNo, RentalRate, Status FROM BookCopy ' +
-      'WHERE ISBN = @isbn AND CopyNo = @copyNo'
-    );
-    if (result.recordset.length === 0) {
-      return res.status(404).json({ error: 'Not found' });
-    }
-    res.status(200).json(result.recordset[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  } finally {
-    if (connection) await connection.close();
-  }
-});
+app.get('/books/:isbn/copies/:copyNo', bookCopyController.getCopy);
+app.put('/books/:isbn/copies/:copyNo', bookCopyController.updateRate);
+app.delete('/books/:isbn/copies/:copyNo', bookCopyController.deleteCopy);
+app.put('/books/:isbn/copies/:copyNo/rent', bookCopyController.rentCopy);
+app.put('/books/:isbn/copies/:copyNo/return', bookCopyController.returnCopy);
 
-/* -----------------------------------RENTAL--------------------------------------- */
-// PUT: change one copy's rental rate
-app.put('/books/:isbn/copies/:copyNo', async (req, res) => {
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    const request = connection.request();
-    request.input('isbn', sql.Char(10), req.params.isbn);
-    request.input('copyNo', sql.TinyInt, req.params.copyNo);
-    request.input('rentalRate', sql.SmallMoney, req.body.rentalRate);
-    const result = await request.query(
-      'UPDATE BookCopy SET RentalRate = @rentalRate OUTPUT INSERTED.* ' +
-      'WHERE ISBN = @isbn AND CopyNo = @copyNo'
-    );
-    if (result.rowsAffected[0] === 0) {
-      return res.status(404).json({ error: 'Not found' });
-    }
-    res.status(200).json(result.recordset[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  } finally {
-    if (connection) await connection.close();
-  }
-});
-
-
-// LAB 7: DELETE one copy of a book - modified by Lab 10: DELETE /books/:isbn/copies/:copyNo  -> 204 | 400 | 404 | 500
-app.delete('/books/:isbn/copies/:copyNo', async (req, res) => {
-  const { error, value } = copySchema.validate(req.params); //o /copies/0 gets 400 before any query.
-  if (error) return res.status(400).json({ error: error.details[0].message });
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    const request = connection.request();
-    request.input('isbn', sql.Char(10), value.isbn);
-    request.input('copyNo', sql.TinyInt, value.copyNo);
-    const result = await request.query(
-      'DELETE FROM BookCopy WHERE ISBN = @isbn AND CopyNo = @copyNo'
-    );
-    if (result.rowsAffected[0] === 0) {
-      return res.status(404).json({ error: 'Not found' });
-    }
-    res.status(204).send();
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  } finally {
-    if (connection) await connection.close();
-  }
-});
-
-
-/* -----------------------------------VALIDATION (session 4)--------------------------------------- */
-//STEP1: checkAvailable looks the copy up. It gives back null if there is no such copy,
-//  true if it is free (Status 'D') and false if it is taken.
-async function checkAvailable(isbn, copyNo) {
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    const result = await connection.request()
-      .input('isbn', sql.Char(10), isbn)
-      .input('copyNo', sql.TinyInt, copyNo)
-      .query('SELECT Status FROM BookCopy WHERE ISBN = @isbn AND CopyNo = @copyNo');
-    if (result.recordset.length === 0) return null;
-    return result.recordset[0].Status === 'D';
-  } finally {
-    if (connection) await connection.close();
-  }
-}
-
-//STEP2: Step 2: The write helper function markRented 
-// sets the copy's Status to 'M'.
-async function markRented(isbn, copyNo) {
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    await connection.request()
-      .input('isbn', sql.Char(10), isbn)
-      .input('copyNo', sql.TinyInt, copyNo)
-      .query("UPDATE BookCopy SET Status = 'M' WHERE ISBN = @isbn AND CopyNo = @copyNo");
-  } finally {
-    if (connection) await connection.close();
-  }
-}
-
-//STEP2: Step 2: The write helper function markReturned 
-// sets the copy's Status to 'D'.
-async function markReturned(isbn, copyNo) {
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    await connection.request()
-      .input('isbn', sql.Char(10), isbn)
-      .input('copyNo', sql.TinyInt, copyNo)
-      .query("UPDATE BookCopy SET Status = 'D' WHERE ISBN = @isbn AND CopyNo = @copyNo");
-  } finally {
-    if (connection) await connection.close();
-  }
-}
-
-//LAB 8 Step 3: The rent route. The route calls the check, 
-// reads its answer, and only then calls the write.
-app.put('/books/:isbn/copies/:copyNo/rent', async (req, res) => {
-  const { error, value } = copySchema.validate(req.params);
-  if (error) return res.status(400).json({ error: error.details[0].message });
-  const isbn = value.isbn;
-  const copyNo = value.copyNo;
-  try {
-    const available = await checkAvailable(isbn, copyNo);
-    if (available === null) return res.status(404).json({ error: 'Not found' });
-    if (available === false) return res.status(409).json({ error: 'Copy is already rented' });
-    await markRented(isbn, copyNo);
-    res.status(200).json({ ISBN: isbn, copyNo: copyNo, Status: 'M' });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-//LAB 8 Step 3: The return route. The route calls the check,
-// reads its answer, and only then calls the write.
-//Same shape as rent, the other way round: a copy that is already free can't be returned
-app.put('/books/:isbn/copies/:copyNo/return', async (req, res) => {
-  const { error, value } = copySchema.validate(req.params);
-  if (error) return res.status(400).json({ error: error.details[0].message });
-  try {
-    const available = await checkAvailable(value.isbn, value.copyNo);
-    if (available === null) return res.status(404).json({ error: 'Not found' });
-    if (available === true) return res.status(409).json({ error: 'Copy is not rented' });
-    await markReturned(value.isbn, value.copyNo);
-    res.status(200).json({ ISBN: value.isbn, copyNo: value.copyNo, Status: 'D' });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
 
 app.listen(3000, () => {
 console.log('Listening on port 3000');
 });
+
 
