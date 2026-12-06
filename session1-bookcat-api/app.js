@@ -5,7 +5,8 @@ const bookController = require('./controllers/bookController');
 const authorController = require('./controllers/authorController');
 const publisherController = require('./controllers/publisherController');
 
-const app = express();
+const app = express(); // front controller , decide which route can handle query
+
 app.use(express.json());
 
 app.get('/', (req, res) => {
@@ -26,6 +27,11 @@ app.get('/about', (req, res) => {
   res.send('Hi, I\'m Q. I\'m a software engineer learning Node.js and Express. I enjoy building web apps and figuring out how things work behind the scenes.');
 });
 
+//e.g Author/600/ > req.params.id = 600, 
+// { name: 'John Doe' } = req.body ----> router (app.___) links the query to controller 
+// ---> go to the controller ---> go to the model (forms operations) , querying DB 
+// ---> return the result to controller, convert result into json 
+// router connects url to controller, controller connects to model, model connects to database
 app.get('/authors', authorController.getAllAuthors);
 app.get('/authors/:id', authorController.getAuthorById);
 app.get('/authors/:id/books', authorController.getBooksByAuthor);

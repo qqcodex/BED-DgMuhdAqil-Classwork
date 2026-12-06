@@ -23,7 +23,7 @@ async function getBookByIsbn(req, res) {
 }
 
 async function createBook(req, res) {
-  const { isbn, title, yearPublish, publisherId, bookCat, authorId } = req.body;
+  const { isbn, title, yearPublish, publisherId, bookCat, authorId } = req.body; // destructure: unpack the 6 body fields into variables (no validation)
   try {
     const newBook = await bookModel.createBook(isbn, title, yearPublish, publisherId, bookCat, authorId);
     res.status(201).json(newBook);
@@ -43,7 +43,7 @@ async function getBookAuthors(req, res) {
   }
 }
 
-async function updateBook(req, res) {
+async function updateBook(req, res) { 
   try {
     const book = await bookModel.updateBook(req.params.isbn, req.body.title);
     if (book === null) return res.status(404).json({ error: 'Not found' });
