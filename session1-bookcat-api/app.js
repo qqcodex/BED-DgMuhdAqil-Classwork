@@ -5,6 +5,9 @@ const dbConfig = require('./dbConfig');
 const app = express(); // create express app instance
 // port 3000 is the default port(address) for express.js, but you can change it to any other port if needed
 const bookCopyController = require('./controllers/bookCopyController');
+const bookController = require('./controllers/bookController');
+
+
 
 app.use(express.json()); // lets Express read JSON sent in req.body (for POST/PUT) // middleware to parse incoming JSON requests
 // route handlers for different endpoints
@@ -299,149 +302,14 @@ app.delete('/publishers/:id', async (req, res) => {
   }
 });
 
-/* -----------------------------------BOOK--------------------------------------- */
-// Lab 6 modified by Lab 10: GET all books + optional query params title and bookCat  -> 200 list | 500
-app.get('/books', async (req, res) => {
-  // Destructure the optional query params from the URL,
-  //  e.g. /books?title=harry&bookCat=Fiction
-  const { title, bookCat } = req.query; 
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    const request = connection.request();
-    let query = 'SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book WHERE 1=1';
-    if (title) {
-      query += " AND Title LIKE '%' + @title + '%'";
-      request.input('title', sql.VarChar(200), title);
-    }
-    if (bookCat) {
-      query += " AND BookCat = @bookCat";
-      request.input('bookCat', sql.VarChar(100), bookCat);
-    } 
-    const result = await request.query(query);
-    res.status(200).json(result.recordset);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
-  } finally {
-    if (connection) await connection.close();
-  }
-});
+/*-----checkpoint 2 OF SESSION 6-----*/
+app.get('/books', bookController.getAllBooks);
+app.get('/books/:isbn', bookController.getBookByIsbn);
+app.get('/books/:isbn/authors', bookController.getBookAuthors);
+app.put('/books/:isbn', bookController.updateBook);
+app.post('/books', bookController.createBook);
 
-
-// GET one book by ISBN
-app.get('/books/:isbn', async (req, res) => {
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    const request = connection.request();
-    request.input('isbn', sql.Char(10), req.params.isbn);
-    const result = await request.query(
-      'SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book WHERE ISBN = @isbn'
-    );
-    if (result.recordset.length === 0) {
-      return res.status(404).json({ error: 'Not found' });
-    }
-    res.status(200).json(result.recordset[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  } finally {
-    if (connection) await connection.close();
-  }
-});
-
-// get book by ISBN and include its authors
-app.get('/books/:isbn/authors', async (req, res) => {
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    const result = await connection.request()
-      .input('isbn', sql.Char(10), req.params.isbn)
-      .query(
-            'SELECT a.* FROM Author a ' +
-            'JOIN BookAuthor ba ON a.AuthorID = ba.AuthorID ' +
-            'WHERE ba.ISBN = @isbn'
-            );
-    res.status(200).json(result.recordset);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  } finally {
-    if (connection) await connection.close();
-  }
-});
-
-// PUT: change a book's title (and other columns if needed)
-app.put('/books/:isbn', async (req, res) => {
-  let connection;
-  try {
-    connection = await sql.connect(dbConfig);
-    const result = await connection.request()
-      .input('isbn', sql.Char(10), req.params.isbn)
-      .input('title', sql.VarChar(100), req.body.title)
-      // ...one .input() per Book column
-      .query(
-        'UPDATE Book SET Title = @title /*, other columns */ ' +
-        'OUTPUT INSERTED.* WHERE ISBN = @isbn'
-      );
-    if (result.rowsAffected[0] === 0)
-      return res.status(404).json({ error: 'Not found' });
-    res.status(200).json(result.recordset[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  } finally {
-    if (connection) await connection.close();
-  }
-});
-
-
-// POST a new book and its author, in one transaction
-app.post('/books', async (req, res) => {
-  const { isbn, title, yearPublish, publisherId, bookCat, authorId } = req.body;
-  let connection;
-  let transaction;
-  try {
-    connection = await sql.connect(dbConfig);
-    transaction = new sql.Transaction(connection);
-    await transaction.begin();
-
-    const bookRequest = transaction.request();
-    bookRequest.input('isbn', sql.Char(10), isbn);
-    bookRequest.input('title', sql.VarChar(200), title);
-    bookRequest.input('yearPublish', sql.Char(4), yearPublish);
-    bookRequest.input('publisherId', sql.SmallInt, publisherId);
-    bookRequest.input('bookCat', sql.Char(2), bookCat);
-    const bookResult = await bookRequest.query(
-      'INSERT INTO Book (ISBN, Title, YearPublish, PublisherID, BookCat) ' +
-      'OUTPUT INSERTED.* VALUES (@isbn, @title, @yearPublish, @publisherId, @bookCat)'
-    );
-
-    const authorRequest = transaction.request();
-    authorRequest.input('isbn', sql.Char(10), isbn);
-    authorRequest.input('authorId', sql.SmallInt, authorId);
-    await authorRequest.query(
-      'INSERT INTO BookAuthor (ISBN, AuthorID) VALUES (@isbn, @authorId)'
-    );
-
-    await transaction.commit();
-    res.status(201).json(bookResult.recordset[0]);
-  } catch (err) {
-    console.error(err);
-    if (transaction) {
-      try {
-        await transaction.rollback();
-      } catch (rollbackErr) {
-        console.error(rollbackErr);
-      }
-    }
-    res.status(500).json({ error: 'Database error' });
-  } finally {
-    if (connection) await connection.close();
-  }
-});
-
+/*-----checkpoint 1 OF SESSION 6-----*/
 app.get('/books/:isbn/copies/:copyNo', bookCopyController.getCopy);
 app.put('/books/:isbn/copies/:copyNo', bookCopyController.updateRate);
 app.delete('/books/:isbn/copies/:copyNo', bookCopyController.deleteCopy);
