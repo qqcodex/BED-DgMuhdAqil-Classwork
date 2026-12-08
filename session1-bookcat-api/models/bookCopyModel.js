@@ -9,7 +9,7 @@ async function getCopy(isbn, copyNo) {
       .input('isbn', sql.Char(10), isbn)
       .input('copyNo', sql.TinyInt, copyNo)
       .query('SELECT ISBN, CopyNo, RentalRate, Status FROM BookCopy WHERE ISBN = @isbn AND CopyNo = @copyNo');
-    if (result.recordset.length === 0) return null;
+    if (result.recordset.length === 0) return null; // no row with this ISBN + CopyNo → null
     return result.recordset[0];
   } finally {
     if (connection) await connection.close();
@@ -40,7 +40,10 @@ async function deleteCopy(isbn, copyNo) {
       .input('isbn', sql.Char(10), isbn)
       .input('copyNo', sql.TinyInt, copyNo)
       .query('DELETE FROM BookCopy WHERE ISBN = @isbn AND CopyNo = @copyNo');
-    return result.rowsAffected[0] > 0;
+    return result.rowsAffected[0] > 0; // returns true if a row was deleted (number of rows affected measured using rowsAffected[0]), 
+    // false otherwise
+    //result.rowsAffected      // [1]   (an array)
+    //result.rowsAffected[0]   // 1     (the number)
   } finally {
     if (connection) await connection.close();
   }

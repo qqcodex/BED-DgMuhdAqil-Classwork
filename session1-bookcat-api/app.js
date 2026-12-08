@@ -5,9 +5,11 @@ const bookController = require('./controllers/bookController');
 const authorController = require('./controllers/authorController');
 const publisherController = require('./controllers/publisherController');
 
-const app = express(); // front controller , decide which route can handle query
+const app = express(); // front controller , single entry point that handles all incoming requests for a web application 
+// and dispatches them to the appropriate handlers.
 
-app.use(express.json());
+
+app.use(express.json()); // middleware to parse JSON request bodies
 
 app.get('/', (req, res) => {
   res.send('<strong>Welcome to the Book Category API</strong>');

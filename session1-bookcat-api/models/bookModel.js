@@ -17,8 +17,9 @@ async function getAllBooks(title, bookCat) {
     }
     const result = await request.query(query);
     return result.recordset;
-  } finally {
-    if (connection) await connection.close();
+  } finally { //will always run regardless of try/catch outcome, even if an error is thrown or a return statement is executed in the try block.
+    if (connection) await connection.close(); // Ensure the connection is closed even if an error occurs so connection will stop running 
+    // and free up resources. This is important for preventing connection leaks and ensuring that the application can continue to function properly.
   }
 }
 
@@ -40,10 +41,13 @@ async function createBook(isbn, title, yearPublish, publisherId, bookCat, author
   let connection;
   let transaction;
   try {
-    connection = await sql.connect(dbConfig);
-    transaction = new sql.Transaction(connection);
-    await transaction.begin();
-    const bookRequest = transaction.request();
+    connection = await sql.connect(dbConfig); // connect to the database using the configuration specified in dbConfig.js
+    transaction = new sql.Transaction(connection); // create a new transaction object using the established connection
+    await transaction.begin(); // begin the transaction, which allows multiple database operations to be executed as a single unit of work
+    
+    // Create a new request object for the transaction
+    const bookRequest = transaction.request(); //need to use transaction.request() instead of connection.request() to 
+    // ensure that the request is executed within the context of the transaction
     bookRequest.input('isbn', sql.Char(10), isbn);
     bookRequest.input('title', sql.VarChar(200), title);
     bookRequest.input('yearPublish', sql.Char(4), yearPublish);
@@ -52,15 +56,19 @@ async function createBook(isbn, title, yearPublish, publisherId, bookCat, author
     const bookResult = await bookRequest.query(
       'INSERT INTO Book (ISBN, Title, YearPublish, PublisherID, BookCat) OUTPUT INSERTED.* VALUES (@isbn, @title, @yearPublish, @publisherId, @bookCat)'
     );
+
+    // Create a new request object for the transaction to insert into BookAuthor table
     const authorRequest = transaction.request();
     authorRequest.input('isbn', sql.Char(10), isbn);
     authorRequest.input('authorId', sql.SmallInt, authorId);
     await authorRequest.query('INSERT INTO BookAuthor (ISBN, AuthorID) VALUES (@isbn, @authorId)');
-    await transaction.commit();
+    await transaction.commit(); // save both the book and author records to the database as a single unit of work
     return bookResult.recordset[0];
   } catch (err) {
     if (transaction) {
-      try { await transaction.rollback(); } catch (rollbackErr) { console.error(rollbackErr); }
+      try { await transaction.rollback(); // rollback the transaction if an error occurs and 
+      // give the database a chance to revert to its previous state before the transaction began returns 500 error to the client
+      } catch (rollbackErr) { console.error(rollbackErr); }
     }
     throw err;
   } finally {

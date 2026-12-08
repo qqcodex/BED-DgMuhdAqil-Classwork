@@ -52,7 +52,10 @@ async function deleteAuthor(authorId) {
     const result = await connection.request()
       .input('id', authorId)
       .query('DELETE FROM Author WHERE AuthorID = @id');
-    return result.rowsAffected[0] > 0;
+    return result.rowsAffected[0] > 0; // returns true if a row was deleted (number of rows affected measured using rowsAffected[0]), 
+    // false otherwise
+    //result.rowsAffected      // [1]   (an array)
+    //result.rowsAffected[0]   // 1     (the number)
   } finally { if (connection) await connection.close(); }
 }
 
